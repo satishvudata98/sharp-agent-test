@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 from langchain_openai import AzureChatOpenAI
+from langsmith import traceable
 
 from app.config.settings import get_settings
 from app.schemas.models import IntentEnum, IntentResult
@@ -36,6 +37,7 @@ def _get_llm() -> AzureChatOpenAI:
     )
 
 
+@traceable(name="agent.intent.classify", run_type="chain")
 def classify_intent(
     message: str,
     product_family: Optional[str] = None,

@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 from langchain_openai import AzureChatOpenAI
+from langsmith import traceable
 
 from app.config.settings import get_settings
 from app.schemas.models import (
@@ -73,6 +74,7 @@ def _build_context_summary(
     return "\n\n".join(parts) if parts else "No additional context available."
 
 
+@traceable(name="agent.response.compose", run_type="chain")
 def compose_response(
     customer_message: str,
     product_answer: Optional[str] = None,

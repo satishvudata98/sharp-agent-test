@@ -28,7 +28,10 @@ def _make_state(**kwargs) -> SupportGraphState:
 
 # ─── Intent node ───────────────────────────────────────────────────────────────
 
-@patch("app.agents.intent.classify_intent")
+# Patch the symbol where it is *used* (app.graph.nodes), because nodes.py uses
+# `from app.agents.intent import classify_intent` — the local binding will not
+# see changes to the source module.
+@patch("app.graph.nodes.classify_intent")
 def test_intent_node_sets_state(mock_classify):
     mock_classify.return_value = IntentResult(
         intent=IntentEnum.TECHNICAL, confidence=0.95, reasoning="clear technical question"
@@ -39,7 +42,7 @@ def test_intent_node_sets_state(mock_classify):
     assert result["intent_confidence"] == pytest.approx(0.95)
 
 
-@patch("app.agents.intent.classify_intent")
+@patch("app.graph.nodes.classify_intent")
 def test_intent_node_low_confidence_routes_to_escalation(mock_classify):
     mock_classify.return_value = IntentResult(
         intent=IntentEnum.TECHNICAL, confidence=0.2, reasoning="unclear"

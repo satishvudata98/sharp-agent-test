@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from langsmith import traceable
 
 from app.agents.intent import classify_intent
 from app.agents.product import answer_from_docs
@@ -16,6 +17,7 @@ from app.schemas.models import IntentEnum, SupportGraphState
 logger = logging.getLogger(__name__)
 
 
+@traceable(name="node.intent", run_type="chain")
 def intent_node(state: SupportGraphState) -> dict:
     result = classify_intent(
         message=state["message"],
@@ -27,6 +29,7 @@ def intent_node(state: SupportGraphState) -> dict:
     }
 
 
+@traceable(name="node.product", run_type="chain")
 def product_node(state: SupportGraphState) -> dict:
     try:
         answer, contexts = answer_from_docs(
@@ -34,12 +37,13 @@ def product_node(state: SupportGraphState) -> dict:
             product_family=state.get("product_family"),
             model_number=state.get("model_number"),
         )
-        return {"retrieved_contexts": contexts, "_product_answer": answer}
+        return {"retrieved_contexts": contexts, "product_answer": answer}
     except Exception as exc:
         logger.error("product_node error: %s", exc)
         return {"errors": (state.get("errors") or []) + [str(exc)]}
 
 
+@traceable(name="node.warranty", run_type="chain")
 def warranty_node(state: SupportGraphState) -> dict:
     try:
         # Also fetch product context in parallel-friendly way
@@ -56,13 +60,14 @@ def warranty_node(state: SupportGraphState) -> dict:
         return {
             "warranty_result": result,
             "retrieved_contexts": contexts,
-            "_product_answer": answer,
+            "product_answer": answer,
         }
     except Exception as exc:
         logger.error("warranty_node error: %s", exc)
         return {"errors": (state.get("errors") or []) + [str(exc)]}
 
 
+@traceable(name="node.inventory", run_type="chain")
 def inventory_node(state: SupportGraphState) -> dict:
     try:
         # Extract part name heuristically from the message
@@ -83,13 +88,14 @@ def inventory_node(state: SupportGraphState) -> dict:
         return {
             "inventory_result": result,
             "retrieved_contexts": contexts,
-            "_product_answer": answer,
+            "product_answer": answer,
         }
     except Exception as exc:
         logger.error("inventory_node error: %s", exc)
         return {"errors": (state.get("errors") or []) + [str(exc)]}
 
 
+@traceable(name="node.scheduling", run_type="chain")
 def scheduling_node(state: SupportGraphState) -> dict:
     try:
         result = book_appointment(
@@ -102,6 +108,7 @@ def scheduling_node(state: SupportGraphState) -> dict:
         return {"errors": (state.get("errors") or []) + [str(exc)]}
 
 
+@traceable(name="node.escalation", run_type="chain")
 def escalation_node(state: SupportGraphState) -> dict:
     confidence = state.get("intent_confidence", 1.0)
     intent = state.get("intent")
@@ -121,11 +128,12 @@ def escalation_node(state: SupportGraphState) -> dict:
         return {"errors": (state.get("errors") or []) + [str(exc)], "escalated": True}
 
 
+@traceable(name="node.response", run_type="chain")
 def response_node(state: SupportGraphState) -> dict:
     try:
         answer, next_actions = compose_response(
             customer_message=state["message"],
-            product_answer=state.get("_product_answer"),  # type: ignore[arg-type]
+            product_answer=state.get("product_answer"),  # type: ignore[arg-type]
             retrieved_contexts=state.get("retrieved_contexts", []),
             warranty=state.get("warranty_result"),
             inventory=state.get("inventory_result"),

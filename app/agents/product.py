@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 from langchain_openai import AzureChatOpenAI
+from langsmith import traceable
 
 from app.config.settings import get_settings
 from app.rag.retriever import format_context_block, format_citations, retrieve
@@ -33,6 +34,7 @@ def _get_llm() -> AzureChatOpenAI:
     )
 
 
+@traceable(name="agent.product.answer_from_docs", run_type="chain")
 def answer_from_docs(
     question: str,
     product_family: Optional[str] = None,

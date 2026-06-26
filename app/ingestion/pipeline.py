@@ -1,4 +1,14 @@
-"""Core ingestion pipeline — loads, chunks, deduplicates, and stores documents."""
+"""Core ingestion pipeline — loads, chunks, deduplicates, and stores documents.
+
+Loader resolution order (digital PDFs):
+  1. langchain-docling (best fidelity, structure-aware)
+  2. pypdf (lightweight fallback, available in test/CI environments)
+  3. LandingAI ADE (only if --landingai is passed or for clearly scanned PDFs)
+
+The pypdf fallback exists so that the sample-docs path can be exercised in
+environments where Docling and LandingAI are not installed (e.g. CI, unit
+tests, developer laptops without heavy native deps).
+"""
 
 from __future__ import annotations
 
@@ -15,8 +25,6 @@ from app.ingestion.landingai_adapter import parse_with_landingai
 
 logger = logging.getLogger(__name__)
 
-_SCANNED_EXTENSIONS = {".pdf"}  # can expand to .tiff, .jpg etc.
-
 
 def _compute_source_hash(path: Path) -> str:
     """SHA-256 of file contents — used for idempotent ingestion."""
@@ -25,7 +33,7 @@ def _compute_source_hash(path: Path) -> str:
     return h.hexdigest()[:16]
 
 
-def _load_digital_pdf(path: Path, metadata: dict) -> list[Document]:
+def _load_with_docling(path: Path, metadata: dict) -> list[Document]:
     """Load a digital (text-layer) PDF using langchain-docling."""
     try:
         from langchain_docling import DoclingLoader  # type: ignore[import]
@@ -35,9 +43,62 @@ def _load_digital_pdf(path: Path, metadata: dict) -> list[Document]:
         for doc in docs:
             doc.metadata.update({**metadata, "source": str(path), "loader": "docling"})
         return docs
-    except Exception as exc:
-        logger.error("Docling load failed for %s: %s", path, exc)
+    except ImportError:
+        logger.debug("langchain_docling not available")
         return []
+    except Exception as exc:
+        logger.warning("Docling load failed for %s: %s", path, exc)
+        return []
+
+
+def _load_with_pypdf(path: Path, metadata: dict) -> list[Document]:
+    """Lightweight pypdf-based PDF loader (offline fallback).
+
+    Produces one Document per page with `page` metadata set to the 1-based
+    page number. Used when Docling and LandingAI are unavailable.
+    """
+    try:
+        from pypdf import PdfReader  # type: ignore[import]
+    except ImportError:
+        logger.debug("pypdf not available")
+        return []
+
+    try:
+        reader = PdfReader(str(path))
+    except Exception as exc:
+        logger.warning("pypdf failed to open %s: %s", path, exc)
+        return []
+
+    docs: list[Document] = []
+    for i, page in enumerate(reader.pages, start=1):
+        try:
+            text = page.extract_text() or ""
+        except Exception as exc:
+            logger.debug("pypdf page %d extract failed: %s", i, exc)
+            text = ""
+        if not text.strip():
+            continue
+        docs.append(
+            Document(
+                page_content=text,
+                metadata={
+                    **metadata,
+                    "source": str(path),
+                    "loader": "pypdf",
+                    "page": i,
+                },
+            )
+        )
+    return docs
+
+
+def _load_digital_pdf(path: Path, metadata: dict) -> list[Document]:
+    """Try Docling first, then pypdf fallback. Returns [] only if all fail."""
+    docs = _load_with_docling(path, metadata)
+    if docs:
+        return docs
+    logger.info("Docling returned nothing for %s; trying pypdf fallback", path)
+    return _load_with_pypdf(path, metadata)
 
 
 def ingest_file(
@@ -65,15 +126,15 @@ def ingest_file(
         "ingestion_run_id": run_id,
     }
 
-    # Choose loader: LandingAI for scanned docs, Docling for digital
-    if force_landingai or path.suffix.lower() not in _SCANNED_EXTENSIONS:
+    # Default path: prefer local digital extractors (Docling -> pypdf).
+    # LandingAI is used only when explicitly forced or as a final fallback.
+    if force_landingai:
+        docs = parse_with_landingai(path, metadata)
+    else:
         docs = _load_digital_pdf(path, metadata)
         if not docs:
-            # Fallback to LandingAI if Docling returns nothing
-            logger.info("Falling back to LandingAI for %s", path)
+            logger.info("Local extractors empty for %s; trying LandingAI", path)
             docs = parse_with_landingai(path, metadata)
-    else:
-        docs = parse_with_landingai(path, metadata)
 
     if not docs:
         logger.warning("No content extracted from %s", path)

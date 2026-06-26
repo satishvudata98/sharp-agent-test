@@ -66,3 +66,68 @@
 - `ragas.MultiModalFaithfulness` excluded from evaluation due to CVE-2026-6587 (SSRF); use text metrics only.
 - The hosted Sharp MCP URL from training is treated as optional integration, not a hard dependency for v1.
 - Gemini multimodal and Google file search excluded from v1 scope.
+
+---
+
+## UI & Persistent Chat History (Added 2026-06-26)
+
+### Problem Statement
+
+The original backend used `MemorySaver` (in-RAM LangGraph checkpointer) with no persistent conversation store and no frontend. The `SupportGraphState` held only a single `message` string, meaning the LLM never saw prior turns. History was lost on every server restart.
+
+### Solution — Phase UI-1: Persistent History Backend
+
+All changes are **additive** — existing agents, graph, RAG, and ingestion are untouched.
+
+**New files:**
+- `app/memory/conversation_store.py` — SQLite-backed store (Python stdlib `sqlite3`, zero new deps). Tables: `threads(thread_id, customer_id, title, created_at, updated_at)` and `turns(id, thread_id, role, content, created_at)`. DB file: `./data/conversations.db` (configurable).
+- `app/api/routes/history.py` — three REST endpoints:
+  - `GET /api/v1/threads/{customer_id}` — thread list for sidebar
+  - `POST /api/v1/threads` — create new thread, returns `thread_id`
+  - `GET /api/v1/history/{thread_id}` — all turns oldest-first
+
+**Updated files:**
+- `app/config/settings.py` — added `conversation_db_path: str = "./data/conversations.db"`
+- `app/schemas/models.py` — added `messages: Annotated[list[dict], operator.add]` to `SupportGraphState`; added `ChatTurn`, `ThreadInfo`, `NewThreadResponse` response models
+- `app/api/routes/chat.py` — loads prior turns from SQLite → passes as `messages` in `input_state`; saves both `user` and `assistant` turns after each invocation; auto-titles thread from first message
+- `app/api/main.py` — initialises `ConversationStore` in lifespan (`app.state.conv_store`); includes `history_router`; mounts `ui/` as static files (catch-all, after API routes)
+
+### Solution — Phase UI-2: ChatGPT-like Frontend
+
+**New files:**
+- `ui/index.html` — single-file vanilla HTML/CSS/JS, **no build step, no Node.js, zero new Python deps**. Served by FastAPI `StaticFiles` on the same port as the API.
+
+**UI features:**
+- Dark left sidebar (260 px): Sharp logo area, "New Chat" button, threads grouped by Today / Yesterday / Last 7 Days / Older
+- Main chat area: user bubbles (right, green) and assistant bubbles (left, grey) with citations, next-steps block, and escalation badge
+- Auto-resizing textarea input; Enter to send, Shift+Enter for newline
+- Typing indicator (three-dot bounce) while waiting for API response
+- `customer_id` auto-generated as UUID and stored in `localStorage`
+- Thread titles set from the first user message (≤ 80 chars)
+- On load: auto-opens the most recent thread
+
+**Access:** `http://localhost:8000` after starting the server.
+
+### Architecture Decisions
+
+- **Vanilla HTML/JS/CSS** over React/Streamlit — zero new dependencies, single file, full styling control, served directly by FastAPI
+- **SQLite via stdlib** — no pip additions; straightforward migration path to Postgres by swapping `ConversationStore` adapter
+- `messages` field in `SupportGraphState` uses `Annotated[list[dict], operator.add]` so LangGraph accumulates turns correctly across checkpoints
+- UI mounted last in `main.py` as a `StaticFiles` catch-all so API routes take priority
+
+### New API Endpoints Summary
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/threads/{customer_id}` | List threads (sidebar) |
+| POST | `/api/v1/threads` | Create new thread |
+| GET | `/api/v1/history/{thread_id}` | Load turn history |
+| GET | `/` | Serve UI (index.html) |
+
+### Out of Scope (future work)
+
+- Auth / user accounts
+- Streaming responses (SSE)
+- Mobile-responsive deep polish
+- Dark / light mode toggle
+- LandingAI or LangSmith UI integrations

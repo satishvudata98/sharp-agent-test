@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sharp India Support</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --sidebar-bg: #202123;
+    --sidebar-hover: #2a2b2e;
+    --sidebar-active: #343541;
+    --chat-bg: #343541;
+    --input-bg: #40414f;
+    --user-bubble: #19c37d;
+    --assistant-bubble: #444654;
+    --text-primary: #ececf1;
+    --text-secondary: #8e8ea0;
+    --border: #4d4d4f;
+    --accent: #10a37f;
+    --accent-hover: #0d8f6e;
+    --danger: #ef4444;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --sidebar-w: 260px;
+  }
+
+  html, body { height: 100%; overflow: hidden; background: var(--chat-bg); color: var(--text-primary); font-family: var(--font); font-size: 15px; }
+
+  /* ── Layout ─────────────────────────────────────────────────────── */
+  #app { display: flex; height: 100vh; }
+
+  /* ── Sidebar ─────────────────────────────────────────────────────── */
+  #sidebar {
+    width: var(--sidebar-w);
+    flex-shrink: 0;
+    background: var(--sidebar-bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-right: 1px solid var(--border);
+  }
+
+  #sidebar-header {
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #ingest-panel {
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    background: #1b1c1f;
+  }
+
+  #ingest-panel h4 {
+    font-size: 12px;
+    margin-bottom: 8px;
+    color: var(--text-primary);
+  }
+
+  .ingest-field {
+    width: 100%;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .ingest-input,
+  .ingest-select {
+    width: 100%;
+    margin-top: 4px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  #ingest-btn {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: #0f766e;
+    color: white;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  #ingest-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  #ingest-status {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    min-height: 16px;
+  }
+
+  #new-chat-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 14px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.15s;
+  }
+  #new-chat-btn:hover { background: var(--sidebar-hover); }
+  #new-chat-btn svg { flex-shrink: 0; }
+
+  #thread-list-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+  #thread-list-container::-webkit-scrollbar { width: 4px; }
+  #thread-list-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .thread-group-label {
+    padding: 8px 14px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .thread-item {
+    display: flex;
+    align-items: center;
+    padding: 10px 14px;
+    cursor: pointer;
+    border-radius: 6px;
+    margin: 1px 6px;
+    font-size: 13px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.12s;
+    user-select: none;
+  }
+  .thread-item:hover { background: var(--sidebar-hover); }
+  .thread-item.active { background: var(--sidebar-active); }
+  .thread-item-icon { flex-shrink: 0; margin-right: 10px; opacity: 0.6; }
+  .thread-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #sidebar-footer {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  #customer-label { font-weight: 600; color: var(--text-primary); font-size: 13px; margin-bottom: 2px; }
+
+  /* ── Main area ───────────────────────────────────────────────────── */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--chat-bg);
+  }
+
+  #topbar {
+    display: flex;
+    align-items: center;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  #thread-title { font-weight: 600; font-size: 15px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #product-selector {
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+  }
+  #product-selector option { background: var(--sidebar-bg); }
+
+  #doc-count {
+    font-size: 12px;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 8px;
+  }
+
+  /* ── Messages ────────────────────────────────────────────────────── */
+  #messages-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 0;
+    scroll-behavior: smooth;
+  }
+  #messages-container::-webkit-scrollbar { width: 6px; }
+  #messages-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  #messages-inner {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 20px;
+  }
+
+  .msg-row {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 24px;
+    align-items: flex-start;
+  }
+  .msg-row.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .avatar.user { background: var(--accent); color: #fff; }
+  .avatar.assistant { background: #19c37d; color: #fff; }
+
+  .bubble {
+    max-width: calc(100% - 50px);
+    padding: 12px 16px;
+    border-radius: 12px;
+    line-height: 1.6;
+    font-size: 14px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .bubble.user {
+    background: var(--accent);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .bubble.assistant {
+    background: var(--assistant-bubble);
+    color: var(--text-primary);
+    border-bottom-left-radius: 4px;
+  }
+
+  .citations {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+  }
+  .citation-item { margin-top: 2px; }
+
+  .next-actions {
+    margin-top: 8px;
+    padding: 8px 12px;
+    background: rgba(16,163,127,0.1);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  .next-actions-label { font-weight: 600; color: var(--accent); margin-bottom: 4px; }
+  .next-action-item::before { content: "→ "; color: var(--accent); }
+
+  .escalated-badge {
+    display: inline-block;
+    background: var(--danger);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    margin-top: 6px;
+  }
+
+  /* typing indicator */
+  .typing-indicator { display: flex; gap: 5px; padding: 8px 4px; align-items: center; }
+  .typing-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary);
+    animation: bounce 1.2s infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+
+  /* empty state */
+  #empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    color: var(--text-secondary);
+    text-align: center;
+    padding: 20px;
+  }
+  #empty-state svg { opacity: 0.4; }
+  #empty-state h2 { font-size: 24px; color: var(--text-primary); }
+  #empty-state p { font-size: 14px; max-width: 400px; }
+
+  /* ── Input area ──────────────────────────────────────────────────── */
+  #input-area {
+    padding: 14px 20px 18px;
+    background: var(--chat-bg);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  #input-form {
+    max-width: 780px;
+    margin: 0 auto;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    transition: border-color 0.15s;
+  }
+  #input-form:focus-within { border-color: var(--accent); }
+
+  #msg-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-size: 15px;
+    font-family: var(--font);
+    resize: none;
+    max-height: 180px;
+    overflow-y: auto;
+    line-height: 1.5;
+  }
+  #msg-input::placeholder { color: var(--text-secondary); }
+  #msg-input::-webkit-scrollbar { width: 4px; }
+  #msg-input::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  #send-btn {
+    flex-shrink: 0;
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, opacity 0.15s;
+  }
+  #send-btn:hover { background: var(--accent-hover); }
+  #send-btn:disabled { opacity: 0.4; cursor: default; }
+
+  #input-hint {
+    max-width: 780px;
+    margin: 6px auto 0;
+    font-size: 11px;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+
+  /* ── Responsive ──────────────────────────────────────────────────── */
+  @media (max-width: 640px) {
+    #sidebar { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Sidebar -->
+  <nav id="sidebar">
+    <div id="sidebar-header">
+      <button id="new-chat-btn" title="New Chat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        New Chat
+      </button>
+      <div id="ingest-panel">
+        <h4>Ingest Documents</h4>
+        <label class="ingest-field">
+          Product Family
+          <select id="ingest-product" class="ingest-select">
+            <option value="AC">AC</option>
+            <option value="Refrigerator">Refrigerator</option>
+            <option value="WashingMachine">Washing Machine</option>
+            <option value="TV">TV</option>
+            <option value="Microwave">Microwave</option>
+          </select>
+        </label>
+        <label class="ingest-field">
+          Model Number (optional)
+          <input id="ingest-model" class="ingest-input" placeholder="AY-A18PE" />
+        </label>
+        <label class="ingest-field">
+          PDF files
+          <input id="ingest-files" class="ingest-input" type="file" accept=".pdf" multiple />
+        </label>
+        <button id="ingest-btn" type="button">Upload & Ingest</button>
+        <div id="ingest-status"></div>
+      </div>
+    </div>
+
+    <div id="thread-list-container">
+      <div id="thread-list"></div>
+    </div>
+
+    <div id="sidebar-footer">
+      <div id="customer-label">—</div>
+      <div>Sharp India Support</div>
+    </div>
+  </nav>
+
+  <!-- Main -->
+  <div id="main">
+    <div id="topbar">
+      <span id="thread-title">Sharp India Support</span>
+      <span id="doc-count">Docs: --</span>
+      <select id="product-selector" title="Product family">
+        <option value="">All Products</option>
+        <option value="AC">Air Conditioner</option>
+        <option value="Refrigerator">Refrigerator</option>
+        <option value="WashingMachine">Washing Machine</option>
+        <option value="TV">TV</option>
+        <option value="Microwave">Microwave</option>
+      </select>
+    </div>
+
+    <div id="messages-container">
+      <div id="messages-inner">
+        <div id="empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <h2>Sharp India Support</h2>
+          <p>Ask about your product, warranty, spare parts, or schedule a service visit.</p>
+        </div>
+        <div id="messages-list"></div>
+      </div>
+    </div>
+
+    <div id="input-area">
+      <form id="input-form" onsubmit="return false">
+        <textarea
+          id="msg-input"
+          rows="1"
+          placeholder="Message Sharp Support…"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="true"
+        ></textarea>
+        <button id="send-btn" type="submit" disabled title="Send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </form>
+      <div id="input-hint">Sharp India Multi-Agent Support · Powered by Azure OpenAI</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Constants & helpers ───────────────────────────────────────────────────────
+const API = '';  // same origin
+
+function getOrCreateCustomerId() {
+  let id = localStorage.getItem('sharp_customer_id');
+  if (!id) {
+    id = 'C-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase();
+    localStorage.setItem('sharp_customer_id', id);
+  }
+  return id;
+}
+
+const customerId = getOrCreateCustomerId();
+document.getElementById('customer-label').textContent = customerId;
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let currentThreadId = null;
+let isLoading = false;
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const msgInput      = document.getElementById('msg-input');
+const sendBtn       = document.getElementById('send-btn');
+const messagesList  = document.getElementById('messages-list');
+const emptyState    = document.getElementById('empty-state');
+const threadList    = document.getElementById('thread-list');
+const threadTitle   = document.getElementById('thread-title');
+const productSel    = document.getElementById('product-selector');
+const newChatBtn    = document.getElementById('new-chat-btn');
+const docCountEl    = document.getElementById('doc-count');
+const ingestBtn     = document.getElementById('ingest-btn');
+const ingestFiles   = document.getElementById('ingest-files');
+const ingestProduct = document.getElementById('ingest-product');
+const ingestModel   = document.getElementById('ingest-model');
+const ingestStatus  = document.getElementById('ingest-status');
+
+// ── API helpers ───────────────────────────────────────────────────────────────
+async function apiFetch(path, options = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (!res.ok) {
+    const err = await res.text().catch(() => res.statusText);
+    throw new Error(err || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function fetchThreads() {
+  try {
+    return await apiFetch(`/api/v1/threads/${encodeURIComponent(customerId)}`);
+  } catch { return []; }
+}
+
+async function fetchHistory(threadId) {
+  return apiFetch(`/api/v1/history/${encodeURIComponent(threadId)}`);
+}
+
+async function postChat(message) {
+  return apiFetch('/api/v1/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      customer_id: customerId,
+      thread_id: currentThreadId,
+      message,
+      product_family: productSel.value || null,
+      model_number: null,
+    }),
+  });
+}
+
+async function createThread() {
+  const data = await apiFetch('/api/v1/threads', {
+    method: 'POST',
+    body: JSON.stringify({ customer_id: customerId }),
+  });
+  return data.thread_id;
+}
+
+async function refreshDocCount() {
+  try {
+    const health = await apiFetch('/health');
+    if (typeof health.doc_count === 'number' && health.doc_count >= 0) {
+      docCountEl.textContent = `Docs: ${health.doc_count}`;
+    } else {
+      docCountEl.textContent = 'Docs: n/a';
+    }
+  } catch {
+    docCountEl.textContent = 'Docs: n/a';
+  }
+}
+
+async function ingestUploadedFiles() {
+  const files = ingestFiles.files;
+  if (!files || files.length === 0) {
+    ingestStatus.textContent = 'Select at least one PDF file.';
+    return;
+  }
+
+  ingestBtn.disabled = true;
+  ingestStatus.textContent = 'Ingesting documents...';
+
+  const form = new FormData();
+  for (const file of files) {
+    form.append('files', file);
+  }
+  form.append('product_family', ingestProduct.value);
+  const model = ingestModel.value.trim();
+  if (model) {
+    form.append('model_number', model);
+  }
+  form.append('document_type', 'manual');
+
+  try {
+    const res = await fetch('/api/v1/ingest', { method: 'POST', body: form });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || 'Ingestion failed');
+    }
+
+    const failed = (data.results || []).filter(r => !r.success);
+    if (failed.length > 0) {
+      ingestStatus.textContent = `Ingested ${data.total_chunks} chunks with ${failed.length} failed file(s).`;
+    } else {
+      ingestStatus.textContent = `Success: ${data.total_files} file(s), ${data.total_chunks} chunks.`;
+    }
+
+    ingestFiles.value = '';
+    await refreshDocCount();
+  } catch (err) {
+    ingestStatus.textContent = `Error: ${err.message}`;
+  } finally {
+    ingestBtn.disabled = false;
+  }
+}
+
+// ── Thread sidebar ────────────────────────────────────────────────────────────
+function groupByDate(threads) {
+  const now = new Date();
+  const today = now.toDateString();
+  const yesterday = new Date(now - 86400000).toDateString();
+
+  const groups = { Today: [], Yesterday: [], 'Last 7 Days': [], Older: [] };
+  threads.forEach(t => {
+    const d = new Date(t.updated_at).toDateString();
+    if (d === today) groups.Today.push(t);
+    else if (d === yesterday) groups.Yesterday.push(t);
+    else if (now - new Date(t.updated_at) < 7 * 86400000) groups['Last 7 Days'].push(t);
+    else groups.Older.push(t);
+  });
+  return groups;
+}
+
+function renderThreadList(threads) {
+  threadList.innerHTML = '';
+  const groups = groupByDate(threads);
+  let hasAny = false;
+
+  Object.entries(groups).forEach(([label, items]) => {
+    if (!items.length) return;
+    hasAny = true;
+
+    const groupLabel = document.createElement('div');
+    groupLabel.className = 'thread-group-label';
+    groupLabel.textContent = label;
+    threadList.appendChild(groupLabel);
+
+    items.forEach(t => {
+      const el = document.createElement('div');
+      el.className = 'thread-item' + (t.thread_id === currentThreadId ? ' active' : '');
+      el.dataset.threadId = t.thread_id;
+      el.innerHTML = `
+        <svg class="thread-item-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span class="thread-item-title">${escapeHtml(t.title)}</span>
+      `;
+      el.addEventListener('click', () => loadThread(t.thread_id, t.title));
+      threadList.appendChild(el);
+    });
+  });
+}
+
+async function refreshSidebar() {
+  const threads = await fetchThreads();
+  renderThreadList(threads);
+}
+
+// ── Message rendering ─────────────────────────────────────────────────────────
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderMessage(role, content, extras = {}) {
+  const row = document.createElement('div');
+  row.className = `msg-row ${role}`;
+
+  const avatar = document.createElement('div');
+  avatar.className = `avatar ${role}`;
+  avatar.textContent = role === 'user' ? 'U' : 'S';
+
+  const bubble = document.createElement('div');
+  bubble.className = `bubble ${role}`;
+  bubble.textContent = content;
+
+  if (role === 'assistant') {
+    if (extras.citations && extras.citations.length) {
+      const c = document.createElement('div');
+      c.className = 'citations';
+      c.innerHTML = '<strong>Sources:</strong>' + extras.citations.map(s =>
+        `<div class="citation-item">· ${escapeHtml(s)}</div>`
+      ).join('');
+      bubble.appendChild(c);
+    }
+    if (extras.next_actions && extras.next_actions.length) {
+      const na = document.createElement('div');
+      na.className = 'next-actions';
+      na.innerHTML = '<div class="next-actions-label">Next Steps</div>' +
+        extras.next_actions.map(a => `<div class="next-action-item">${escapeHtml(a)}</div>`).join('');
+      bubble.appendChild(na);
+    }
+    if (extras.escalated) {
+      const badge = document.createElement('div');
+      badge.className = 'escalated-badge';
+      badge.textContent = '⚠ Escalated to Human Agent';
+      bubble.appendChild(badge);
+    }
+  }
+
+  row.appendChild(avatar);
+  row.appendChild(bubble);
+  return row;
+}
+
+function appendTypingIndicator() {
+  const row = document.createElement('div');
+  row.className = 'msg-row assistant';
+  row.id = 'typing-row';
+  row.innerHTML = `
+    <div class="avatar assistant">S</div>
+    <div class="bubble assistant">
+      <div class="typing-indicator">
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+        <div class="typing-dot"></div>
+      </div>
+    </div>
+  `;
+  messagesList.appendChild(row);
+  scrollToBottom();
+}
+
+function removeTypingIndicator() {
+  const el = document.getElementById('typing-row');
+  if (el) el.remove();
+}
+
+function scrollToBottom() {
+  const c = document.getElementById('messages-container');
+  c.scrollTop = c.scrollHeight;
+}
+
+function showEmpty(show) {
+  emptyState.style.display = show ? 'flex' : 'none';
+  messagesList.style.display = show ? 'none' : 'block';
+}
+
+// ── Load / start thread ───────────────────────────────────────────────────────
+async function loadThread(threadId, title) {
+  currentThreadId = threadId;
+  threadTitle.textContent = title || 'New Chat';
+
+  // Update active state in sidebar
+  document.querySelectorAll('.thread-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.threadId === threadId);
+  });
+
+  messagesList.innerHTML = '';
+  showEmpty(false);
+
+  try {
+    const turns = await fetchHistory(threadId);
+    if (!turns.length) {
+      showEmpty(true);
+      return;
+    }
+    turns.forEach(t => {
+      const el = renderMessage(t.role, t.content, {
+        citations: t.citations || [],
+        next_actions: t.next_actions || [],
+        escalated: Boolean(t.escalated),
+      });
+      messagesList.appendChild(el);
+    });
+    scrollToBottom();
+  } catch (e) {
+    showEmpty(true);
+  }
+}
+
+async function startNewChat() {
+  const threadId = await createThread();
+  currentThreadId = threadId;
+  threadTitle.textContent = 'New Chat';
+  messagesList.innerHTML = '';
+  showEmpty(true);
+  await refreshSidebar();
+  msgInput.focus();
+}
+
+// ── Send message ──────────────────────────────────────────────────────────────
+async function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text || isLoading) return;
+
+  // Create a thread on-the-fly if none is active
+  if (!currentThreadId) {
+    currentThreadId = await createThread();
+  }
+
+  isLoading = true;
+  sendBtn.disabled = true;
+  msgInput.value = '';
+  msgInput.style.height = 'auto';
+
+  showEmpty(false);
+
+  // Render user bubble immediately
+  messagesList.appendChild(renderMessage('user', text));
+  scrollToBottom();
+
+  appendTypingIndicator();
+
+  try {
+    const resp = await postChat(text);
+    removeTypingIndicator();
+    const el = renderMessage('assistant', resp.answer, {
+      citations: resp.citations,
+      next_actions: resp.next_actions,
+      escalated: resp.escalated,
+    });
+    messagesList.appendChild(el);
+    scrollToBottom();
+
+    // Update title from first message
+    threadTitle.textContent = text.slice(0, 60) || 'New Chat';
+
+    // Refresh sidebar to show updated thread title
+    await refreshSidebar();
+
+  } catch (err) {
+    removeTypingIndicator();
+    const el = renderMessage('assistant', '⚠ Error: ' + err.message);
+    messagesList.appendChild(el);
+    scrollToBottom();
+  } finally {
+    isLoading = false;
+    sendBtn.disabled = false;
+    msgInput.focus();
+  }
+}
+
+// ── Input controls ────────────────────────────────────────────────────────────
+msgInput.addEventListener('input', () => {
+  // Auto-resize
+  msgInput.style.height = 'auto';
+  msgInput.style.height = Math.min(msgInput.scrollHeight, 180) + 'px';
+  sendBtn.disabled = !msgInput.value.trim() || isLoading;
+});
+
+msgInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+document.getElementById('input-form').addEventListener('submit', () => sendMessage());
+newChatBtn.addEventListener('click', startNewChat);
+ingestBtn.addEventListener('click', ingestUploadedFiles);
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+(async () => {
+  showEmpty(true);
+  await refreshSidebar();
+  await refreshDocCount();
+
+  // Auto-open the most recent thread if one exists
+  const threads = await fetchThreads();
+  if (threads.length) {
+    await loadThread(threads[0].thread_id, threads[0].title);
+  }
+
+  msgInput.focus();
+})();
+</script>
+</body>
+</html>

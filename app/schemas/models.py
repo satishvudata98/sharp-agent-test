@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+import operator
 from typing import Annotated, Any, Optional
 from pydantic import BaseModel, Field
 
@@ -98,6 +99,32 @@ class IntentResult(BaseModel):
 from typing import TypedDict  # noqa: E402 — after models to avoid circular
 
 
+# ─── History API response models ──────────────────────────────────────────────
+
+class ChatTurn(BaseModel):
+    role: str
+    content: str
+    created_at: str
+    next_actions: list[str] = Field(default_factory=list)
+    citations: list[str] = Field(default_factory=list)
+    escalated: bool = False
+    escalation_ticket_id: Optional[str] = None
+
+
+class ThreadInfo(BaseModel):
+    thread_id: str
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class NewThreadResponse(BaseModel):
+    thread_id: str
+
+
+# ─── LangGraph state ──────────────────────────────────────────────────────────
+
+
 class SupportGraphState(TypedDict, total=False):
     """State flowing through the LangGraph graph.
 
@@ -109,6 +136,8 @@ class SupportGraphState(TypedDict, total=False):
     message: str
     product_family: Optional[str]
     model_number: Optional[str]
+    # Accumulated conversation turns (role/content dicts) for multi-turn LLM context
+    messages: Annotated[list[dict], operator.add]
 
     # Intent classification
     intent: Optional[IntentEnum]
@@ -116,6 +145,9 @@ class SupportGraphState(TypedDict, total=False):
 
     # Retrieved knowledge
     retrieved_contexts: list[RetrievedContext]
+    # Working buffer for the RAG-grounded answer; consumed by response_node.
+    # Underscore prefix marks it as internal (not part of API contract).
+    product_answer: Optional[str]
 
     # Sub-agent results
     warranty_result: Optional[WarrantyResult]
